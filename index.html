@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#06111d">
+<title>Samudra Rani — 3D Cinematic Scene</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030912;font-family:system-ui,Arial;color:#eaf4ff}
+  #stage{position:fixed;inset:0}
+  #hud{position:fixed;left:12px;top:12px;z-index:2;max-width:min(440px,calc(100vw - 24px));pointer-events:none}
+  .brand{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#8eb9d4}
+  h1{font-size:clamp(18px,4vw,27px);margin:5px 0 3px;font-weight:650}
+  .sub{font-size:12px;color:#9db3c5}
+  #panel{position:fixed;right:12px;top:12px;z-index:3;display:flex;flex-direction:column;gap:7px;width:145px}
+  button{border:1px solid #416078;background:rgba(5,18,31,.82);color:#e8f5ff;border-radius:9px;padding:10px 11px;font-size:12px;text-align:left;backdrop-filter:blur(8px)}
+  button:active{background:#1b3d55}
+  #hint{position:fixed;left:12px;bottom:12px;z-index:2;font-size:11px;color:#b5c7d5;background:rgba(2,9,17,.58);padding:8px 10px;border-radius:8px;max-width:calc(100vw - 24px)}
+  #loading{position:fixed;inset:0;display:grid;place-items:center;background:#030912;z-index:5;color:#d9efff;font-size:14px}
+  @media(max-width:560px){#panel{top:auto;bottom:55px;right:10px;width:126px}button{padding:8px;font-size:11px}#hud{max-width:calc(100vw - 150px)}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"><div class="brand">Cinematic 3D • Browser Demo</div><h1>SAMUDRA RANI</h1><div class="sub">Storm at the edge of the haunted sea</div></div>
+<div id="panel">
+  <button id="drone">◎ Drone camera</button>
+  <button id="orbit">◉ Orbit camera</button>
+  <button id="rain">☂ Rain: ON</button>
+  <button id="lightning">ϟ Lightning</button>
+  <button id="quality">◈ Quality: Mobile</button>
+  <button id="reset">↺ Reset view</button>
+</div>
+<div id="hint">Drag to look around • Pinch to zoom • Tap Drone camera for an aerial film shot</div>
+<div id="loading">Building the 3D ocean and ship…</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const mount=document.getElementById('stage');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x061522);
+scene.fog=new THREE.FogExp2(0x071927,0.0105);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,1200);
+camera.position.set(105,62,145);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.18;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+mount.appendChild(renderer.domElement);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,10,0); controls.enableDamping=true; controls.dampingFactor=.045;
+controls.minDistance=35; controls.maxDistance=300; controls.maxPolarAngle=Math.PI*.48;
+
+scene.add(new THREE.HemisphereLight(0x8ba9c4,0x07101a,1.25));
+const moon=new THREE.DirectionalLight(0x9bcaff,2.5); moon.position.set(-80,120,60); moon.castShadow=true;
+moon.shadow.mapSize.set(1024,1024); scene.add(moon);
+const fill=new THREE.PointLight(0x1e7eb5,85,240); fill.position.set(25,25,-55); scene.add(fill);
+
+const mat=(color,rough=.65,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const navy=mat(0x071c2b,.42,.55), white=mat(0xcbd5d8,.55,.18), deckmat=mat(0x344653,.7,.25);
+const dark=mat(0x101820,.55,.35), red=mat(0x4b1014,.5,.35), gold=mat(0x9b7950,.4,.6);
+const ship=new THREE.Group(); scene.add(ship);
+
+// Hull with tapered bow and stern
+const hullShape=new THREE.Shape();
+hullShape.moveTo(-58,-7); hullShape.lineTo(55,-7); hullShape.lineTo(66,-1); hullShape.lineTo(57,5); hullShape.lineTo(-49,5); hullShape.lineTo(-64,0); hullShape.close();
+const hullGeo=new THREE.ExtrudeGeometry(hullShape,{depth:19,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:1.5,bevelThickness:1.5});
+hullGeo.rotateX(Math.PI/2); hullGeo.translate(0,0,9.5);
+const hull=new THREE.Mesh(hullGeo,navy); hull.castShadow=true; hull.receiveShadow=true; ship.add(hull);
+// waterline stripe
+const stripe=new THREE.Mesh(new THREE.BoxGeometry(116,.8,18.5),mat(0x9b2525,.45,.3)); stripe.position.set(0,-2,0); ship.add(stripe);
+// upper decks, progressively narrower
+for(let i=0;i<7;i++){
+ const width=104-i*8, depth=16-i*.65, y=5+i*4.1;
+ const level=new THREE.Mesh(new THREE.BoxGeometry(width,3.8,depth),i<2?white:deckmat);
+ level.position.set(-2+i*1.2,y,0); level.castShadow=true; level.receiveShadow=true; ship.add(level);
+ // balcony rails and deck edge
+ const rail=new THREE.Mesh(new THREE.BoxGeometry(width-2,.35,.35),gold); rail.position.set(-2+i*1.2,y+2,-depth/2+.2); ship.add(rail);
+ // rows of glowing windows on both visible sides
+ const windowMat=new THREE.MeshStandardMaterial({color:0xffe6a6,emissive:0xffb84d,emissiveIntensity:1.4,roughness:.3});
+ for(let x=-width/2+5;x<width/2-3;x+=4.1){
+   for(const z of [-depth/2-.04,depth/2+.04]){
+    const w=new THREE.Mesh(new THREE.BoxGeometry(1.45,1.05,.16),windowMat);
+    w.position.set(x-2+i*1.2,y-.1,z); ship.add(w);
+   }
+ }
+}
+// bow upper bridge
+const bridge=new THREE.Mesh(new THREE.BoxGeometry(25,8,14),white); bridge.position.set(35,34,0); ship.add(bridge);
+for(let x=25;x<=44;x+=4){const win=new THREE.Mesh(new THREE.BoxGeometry(2.5,2.3,14.2),new THREE.MeshStandardMaterial({color:0x9cc7d8,emissive:0x244b60,emissiveIntensity:.6}));win.position.set(x,34,0);ship.add(win);}
+// funnels
+for(let i=0;i<4;i++){
+ const f=new THREE.Mesh(new THREE.CylinderGeometry(3.4,4,15,16),red); f.position.set(-29+i*18,39,0); f.castShadow=true;ship.add(f);
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(3.45,3.45,1,16),dark);cap.position.set(-29+i*18,46.5,0);ship.add(cap);
+}
+// mast and antenna
+const mast=new THREE.Mesh(new THREE.CylinderGeometry(.35,.55,15,8),dark);mast.position.set(39,47,0);ship.add(mast);
+const mastTop=new THREE.Mesh(new THREE.BoxGeometry(8,.25,.25),gold);mastTop.position.set(39,52,0);ship.add(mastTop);
+// lifeboats on both sides
+for(let side of [-1,1]) for(let i=0;i<6;i++){
+ const boat=new THREE.Mesh(new THREE.BoxGeometry(8,2,3.1),mat(0xb9a16f,.7));boat.position.set(-34+i*12,12,side*11);ship.add(boat);
+ const cover=new THREE.Mesh(new THREE.BoxGeometry(7.2,1.1,2.6),mat(0x8a3328));cover.position.set(-34+i*12,13.1,side*11);ship.add(cover);
+}
+// deck lights
+for(let x=-45;x<48;x+=15){const lamp=new THREE.PointLight(0xffbd72,5,18);lamp.position.set(x,16,0);ship.add(lamp);}
+
+const oceanGeo=new THREE.PlaneGeometry(1200,1200,150,150);
+const oceanMat=new THREE.MeshStandardMaterial({color:0x061d32,roughness:.28,metalness:.3,metalness:.25});
+const ocean=new THREE.Mesh(oceanGeo,oceanMat);ocean.rotation.x=-Math.PI/2;ocean.position.y=-7;ocean.receiveShadow=true;scene.add(ocean);
+const positions=oceanGeo.attributes.position; const base=[];
+for(let i=0;i<positions.count;i++)base.push([positions.getX(i),positions.getY(i),positions.getZ(i)]);
+// foam flecks
+const foamGeo=new THREE.BufferGeometry();const foamCount=2200;const foamPos=new Float32Array(foamCount*3);
+for(let i=0;i<foamCount;i++){foamPos[i*3]=(Math.random()-.5)*650;foamPos[i*3+1]=-5+Math.random()*2;foamPos[i*3+2]=(Math.random()-.5)*650;}
+foamGeo.setAttribute('position',new THREE.BufferAttribute(foamPos,3));
+const foam=new THREE.Points(foamGeo,new THREE.PointsMaterial({color:0x8eb7c9,size:1.1,transparent:true,opacity:.45}));scene.add(foam);
+
+// Rain particles
+let rainOn=true;const rainN=4200;const rainGeo=new THREE.BufferGeometry();const rainPos=new Float32Array(rainN*3);
+for(let i=0;i<rainN;i++){rainPos[i*3]=(Math.random()-.5)*300;rainPos[i*3+1]=Math.random()*130;rainPos[i*3+2]=(Math.random()-.5)*260;}
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rainPts=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0x9bc9df,size:.42,transparent:true,opacity:.55}));scene.add(rainPts);
+
+// distant storm clouds made from dark soft spheres
+const cloudMat=new THREE.MeshStandardMaterial({color:0x101e2b,roughness:1});
+for(let i=0;i<35;i++){
+ const cloud=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),cloudMat);
+ const s=12+Math.random()*25;cloud.scale.set(s*1.8,s*.5,s);
+ cloud.position.set((Math.random()-.5)*550,65+Math.random()*55,-180-Math.random()*260);scene.add(cloud);
+}
+
+// Small human scale figure on foredeck: coat, head, limbs
+const human=new THREE.Group();human.position.set(35,37,8);ship.add(human);
+const skin=mat(0x98684d,.85), coat=mat(0x142c3c,.8), pants=mat(0x101923,.85);
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(1.05,3.5,5,10),coat);torso.position.y=4.2;human.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(1.05,20,16),skin);head.position.y=7.1;human.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(1.08,16,10,0,Math.PI*2,0,Math.PI*.55),dark);hair.position.set(0,7.45,0);human.add(hair);
+for(let s of [-1,1]){
+ const leg=new THREE.Mesh(new THREE.CylinderGeometry(.42,.36,3.1,10),pants);leg.position.set(s*.48,1.25,0);human.add(leg);
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(.32,.27,3.1,10),coat);arm.position.set(s*1.25,4.1,0);arm.rotation.z=s*.12;human.add(arm);
+ const hand=new THREE.Mesh(new THREE.SphereGeometry(.35,10,8),skin);hand.position.set(s*1.28,2.55,0);human.add(hand);
+}
+const shoes=mat(0x080d12);for(let s of [-1,1]){const foot=new THREE.Mesh(new THREE.BoxGeometry(.9,.45,1.5),shoes);foot.position.set(s*.48,-.45,.25);human.add(foot);}
+
+let flash=0, drone=false, high=false, t=0;
+function lightning(){flash=1;moon.intensity=9;scene.background.set(0x8da5b7);setTimeout(()=>{moon.intensity=2.5;scene.background.set(0x061522)},120);setTimeout(()=>{scene.background.set(0x061522)},260);}
+document.getElementById('lightning').onclick=lightning;
+document.getElementById('rain').onclick=e=>{rainOn=!rainOn;rainPts.visible=rainOn;e.target.textContent=rainOn?'☂ Rain: ON':'☂ Rain: OFF';};
+document.getElementById('drone').onclick=()=>{drone=true;controls.enabled=false;};
+document.getElementById('orbit').onclick=()=>{drone=false;controls.enabled=true;};
+document.getElementById('reset').onclick=()=>{drone=false;controls.enabled=true;camera.position.set(105,62,145);controls.target.set(0,10,0);};
+document.getElementById('quality').onclick=e=>{
+ high=!high;renderer.setPixelRatio(Math.min(devicePixelRatio,high?2:1.5));
+ rainPts.material.size=high?.55:.42;e.target.textContent=high?'◈ Quality: High':'◈ Quality: Mobile';
+};
+function animate(){
+ requestAnimationFrame(animate);t+=.012;
+ // rolling ocean waves
+ for(let i=0;i<positions.count;i++){
+  const [x,y,z]=base[i];
+  positions.setZ(i,y+Math.sin(x*.035+t*1.2)*1.8+Math.sin(z*.027+t*.8)*1.2+Math.sin((x+z)*.018+t)*.8);
+ }
+ positions.needsUpdate=true;oceanGeo.computeVertexNormals();
+ // rain falls and drifts
+ const rp=rainGeo.attributes.position;
+ for(let i=0;i<rainN;i++){let y=rp.getY(i)-2.1;let x=rp.getX(i)-.35;if(y<0){y=130;x=(Math.random()-.5)*300;}rp.setXYZ(i,x,y,rp.getZ(i)+.12);}
+ rp.needsUpdate=true;
+ // ship pitches gently with the sea
+ ship.position.y=Math.sin(t*.65)*.8;
+ ship.rotation.z=Math.sin(t*.55)*.012;
+ ship.rotation.x=Math.sin(t*.42)*.009;
+ human.rotation.y=Math.sin(t*.5)*.06;
+ if(drone){
+  const r=175, a=t*.11;
+  camera.position.set(Math.cos(a)*r,82+Math.sin(t*.22)*12,Math.sin(a)*r);
+  camera.lookAt(0,12,0);
+ }
+ controls.update();renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+animate();document.getElementById('loading').style.display='none';
+</script>
+</body></html>
